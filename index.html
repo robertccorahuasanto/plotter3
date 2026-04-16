@@ -1,0 +1,1092 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>BLE Tribo + ECG + PAT</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #101a2e;
+      --panel-2: #16223c;
+      --text: #e5eefc;
+      --muted: #9fb0cf;
+      --accent: #60a5fa;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --line: #223253;
+      --tribo: #ff5c5c;
+      --ecg: #5aa7ff;
+      --pat: #37d67a;
+      --foot: #ffd166;
+      --rpeak: #ff4d6d;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: linear-gradient(180deg, #07101f 0%, #0b1220 100%);
+      color: var(--text);
+    }
+    .wrap {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 12px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 12px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 12px;
+    }
+    .card {
+      background: rgba(16, 26, 46, 0.94);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .section-title {
+      font-size: 0.92rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 10px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    button, input[type="number"], input[type="text"] {
+      background: var(--panel-2);
+      border: 1px solid #2c426c;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font: inherit;
+    }
+    button {
+      cursor: pointer;
+      min-height: 42px;
+      font-weight: 600;
+    }
+    button.primary { background: #1d4ed8; }
+    button.danger { background: #991b1b; }
+    button.secondary { background: #1e293b; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 8px 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    label > span:first-child { min-width: 118px; }
+    input[type="range"] { width: 100%; }
+    input[type="checkbox"] { transform: scale(1.2); }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .metric {
+      background: rgba(22,34,60,.9);
+      border: 1px solid #243553;
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .metric .k {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 4px;
+    }
+    .metric .v {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+    .status {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #10213e;
+      border: 1px solid #23406a;
+      color: var(--muted);
+      margin-bottom: 10px;
+      word-break: break-word;
+    }
+    .status.ok { color: #9ae6b4; border-color: #22543d; background: #0d2518; }
+    .status.warn { color: #fde68a; border-color: #854d0e; background: #2a1b05; }
+    .status.err { color: #fecaca; border-color: #7f1d1d; background: #2a0d10; }
+    .plot-card { padding: 8px 8px 10px; }
+    .plot-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin: 4px 6px 8px;
+    }
+    canvas.plot {
+      width: 100%;
+      height: 220px;
+      display: block;
+      background: #091120;
+      border: 1px solid #223253;
+      border-radius: 12px;
+      touch-action: manipulation;
+    }
+    .footer-note {
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.45;
+      margin-top: 10px;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88rem;
+    }
+    @media (max-width: 920px) {
+      .grid { grid-template-columns: 1fr; }
+      .controls { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: 1fr 1fr; }
+      canvas.plot { height: 200px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>BLE Tribo + ECG + PAT</h1>
+    <div class="sub">Static Web Bluetooth app for GitHub Pages. Optimized for phone use.</div>
+
+    <div class="grid">
+      <div>
+        <div class="card plot-card">
+          <div class="plot-title">Triboelectric Pulse</div>
+          <canvas id="triboCanvas" class="plot"></canvas>
+        </div>
+        <div class="card plot-card" style="margin-top: 12px;">
+          <div class="plot-title">ECG</div>
+          <canvas id="ecgCanvas" class="plot"></canvas>
+        </div>
+        <div class="card plot-card" style="margin-top: 12px;">
+          <div class="plot-title">PAT (R-peak → Pulse Foot)</div>
+          <canvas id="patCanvas" class="plot"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div id="status" class="status warn">Ready. Open this page in Chrome/Edge on a supported device, then tap Connect.</div>
+
+        <div class="row">
+          <button id="connectBtn" class="primary">Connect BLE</button>
+          <button id="reconnectBtn" class="secondary" disabled>Reconnect Last</button>
+          <button id="disconnectBtn" class="danger" disabled>Disconnect</button>
+          <button id="clearBtn" class="secondary">Clear</button>
+          <button id="exportBtn" class="secondary">Export CSV</button>
+        </div>
+
+        <div class="metrics">
+          <div class="metric">
+            <div class="k">Connection</div>
+            <div class="v" id="connectionValue">Disconnected</div>
+          </div>
+          <div class="metric">
+            <div class="k">Device</div>
+            <div class="v mono" id="deviceValue">—</div>
+          </div>
+          <div class="metric">
+            <div class="k">Rate</div>
+            <div class="v" id="rateValue">T:0 E:0 sps</div>
+          </div>
+          <div class="metric">
+            <div class="k">PAT</div>
+            <div class="v" id="patValue">-- ms</div>
+          </div>
+        </div>
+
+        <div class="controls" style="margin-top: 14px;">
+          <div>
+            <div class="section-title">Display</div>
+            <label>
+              <span>Invert ECG</span>
+              <input id="invertEcg" type="checkbox" />
+            </label>
+            <label>
+              <span>Window (s)</span>
+              <input id="windowSec" type="number" value="5" min="1" max="60" step="1" />
+            </label>
+          </div>
+
+          <div>
+            <div class="section-title">UUIDs</div>
+            <label>
+              <span>Service UUID</span>
+              <input id="serviceUuid" type="text" value="cddf1000-30f7-4671-8b43-5e40ba53514a" />
+            </label>
+            <label>
+              <span>Tribo UUID</span>
+              <input id="triboUuid" type="text" value="cddf1002-30f7-4671-8b43-5e40ba53514a" />
+            </label>
+            <label>
+              <span>ECG UUID</span>
+              <input id="ecgUuid" type="text" value="cddf1004-30f7-4671-8b43-5e40ba53514a" />
+            </label>
+          </div>
+        </div>
+
+        <div class="controls" style="margin-top: 6px;">
+          <div>
+            <div class="section-title">R-Peak Detector</div>
+            <label>
+              <span>Threshold</span>
+              <input id="rpThresh" type="range" min="0.1" max="0.9" step="0.05" value="0.5" />
+              <span id="rpThreshVal">0.50</span>
+            </label>
+            <label>
+              <span>Refractory (s)</span>
+              <input id="rpRefract" type="range" min="0.15" max="1.0" step="0.05" value="0.3" />
+              <span id="rpRefractVal">0.30</span>
+            </label>
+          </div>
+
+          <div>
+            <div class="section-title">Pulse Foot Detector</div>
+            <label>
+              <span>Slope %</span>
+              <input id="ftSlopeThresh" type="range" min="0.05" max="0.5" step="0.05" value="0.2" />
+              <span id="ftSlopeThreshVal">0.20</span>
+            </label>
+            <label>
+              <span>Peak Window (s)</span>
+              <input id="ftPeakHi" type="range" min="0.3" max="1.5" step="0.1" value="0.9" />
+              <span id="ftPeakHiVal">0.90</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="controls" style="margin-top: 6px;">
+          <div>
+            <div class="section-title">PAT</div>
+            <label>
+              <span>Min (ms)</span>
+              <input id="pttMin" type="number" value="50" min="10" max="300" step="5" />
+            </label>
+            <label>
+              <span>Max (ms)</span>
+              <input id="pttMax" type="number" value="500" min="100" max="1000" step="10" />
+            </label>
+            <label>
+              <span>Offset (ms)</span>
+              <input id="pttOffset" type="range" min="0" max="150" step="5" value="55" />
+              <span id="pttOffsetVal">55</span>
+            </label>
+          </div>
+
+          <div>
+            <div class="section-title">Notes</div>
+            <div class="footer-note">
+              The ECG and tribo packet parsing, adaptive R-peak detector, derivative-based pulse-foot detector,
+              and PAT calculation mirror your working Python app as closely as possible, but in browser JavaScript.
+            </div>
+          </div>
+        </div>
+
+        <div class="footer-note">
+          This page needs a secure origin and Web Bluetooth support. GitHub Pages gives HTTPS automatically for
+          <span class="mono">github.io</span> sites.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const els = {
+      status: document.getElementById('status'),
+      connectBtn: document.getElementById('connectBtn'),
+      reconnectBtn: document.getElementById('reconnectBtn'),
+      disconnectBtn: document.getElementById('disconnectBtn'),
+      clearBtn: document.getElementById('clearBtn'),
+      exportBtn: document.getElementById('exportBtn'),
+      connectionValue: document.getElementById('connectionValue'),
+      deviceValue: document.getElementById('deviceValue'),
+      rateValue: document.getElementById('rateValue'),
+      patValue: document.getElementById('patValue'),
+      invertEcg: document.getElementById('invertEcg'),
+      windowSec: document.getElementById('windowSec'),
+      serviceUuid: document.getElementById('serviceUuid'),
+      triboUuid: document.getElementById('triboUuid'),
+      ecgUuid: document.getElementById('ecgUuid'),
+      rpThresh: document.getElementById('rpThresh'),
+      rpThreshVal: document.getElementById('rpThreshVal'),
+      rpRefract: document.getElementById('rpRefract'),
+      rpRefractVal: document.getElementById('rpRefractVal'),
+      ftSlopeThresh: document.getElementById('ftSlopeThresh'),
+      ftSlopeThreshVal: document.getElementById('ftSlopeThreshVal'),
+      ftPeakHi: document.getElementById('ftPeakHi'),
+      ftPeakHiVal: document.getElementById('ftPeakHiVal'),
+      pttMin: document.getElementById('pttMin'),
+      pttMax: document.getElementById('pttMax'),
+      pttOffset: document.getElementById('pttOffset'),
+      pttOffsetVal: document.getElementById('pttOffsetVal'),
+      triboCanvas: document.getElementById('triboCanvas'),
+      ecgCanvas: document.getElementById('ecgCanvas'),
+      patCanvas: document.getElementById('patCanvas'),
+    };
+
+    const COLORS = {
+      grid: '#233252',
+      axis: '#8ca3c7',
+      text: '#dfeafe',
+      tribo: '#ff6b6b',
+      ecg: '#5aa7ff',
+      pat: '#37d67a',
+      foot: '#ffd166',
+      rpeak: '#ff4d6d',
+      bg: '#091120'
+    };
+
+    const LAST_DEVICE_NAME_KEY = 'ble_last_device_name';
+
+    function isAllowedDeviceName(name) {
+      const n = String(name || '').trim().toLowerCase();
+      return n.startsWith('feather') || n.startsWith('anna');
+    }
+
+    function getLastDeviceName() {
+      try {
+        return localStorage.getItem(LAST_DEVICE_NAME_KEY) || '';
+      } catch {
+        return '';
+      }
+    }
+
+    function saveLastDeviceName(name) {
+      if (!name || !isAllowedDeviceName(name)) return;
+      try {
+        localStorage.setItem(LAST_DEVICE_NAME_KEY, name);
+      } catch {}
+      refreshReconnectButton();
+    }
+
+    function refreshReconnectButton() {
+      const lastName = getLastDeviceName();
+      els.reconnectBtn.disabled = !lastName || state.isConnected;
+      els.reconnectBtn.textContent = lastName ? `Reconnect ${lastName}` : 'Reconnect Last';
+    }
+
+    function getBleRequestOptions(serviceUuid) {
+      return {
+        filters: [
+          { namePrefix: 'feather' },
+          { namePrefix: 'Feather' },
+          { namePrefix: 'FEATHER' },
+          { namePrefix: 'anna' },
+          { namePrefix: 'Anna' },
+          { namePrefix: 'ANNA' }
+        ],
+        optionalServices: [serviceUuid]
+      };
+    }
+
+    const state = {
+      device: null,
+      server: null,
+      triboChar: null,
+      ecgChar: null,
+      isConnected: false,
+      tRxBuf: new Uint8Array(0),
+      eRxBuf: new Uint8Array(0),
+      t_x: [], t_y: [],
+      e_x: [], e_y: [],
+      save_t_x: [], save_t_y: [],
+      save_e_x: [], save_e_y: [],
+      rPeaksT: [], rPeaksV: [],
+      feetT: [], feetV: [],
+      patTimes: [], patValues: [],
+      tCountSec: 0,
+      eCountSec: 0,
+      lastRateTs: performance.now(),
+      tCountLast: 0,
+      eCountLast: 0,
+      maxBuffer: 5000,
+      animationHandle: null,
+    };
+
+    class RPeakDetector {
+      constructor() {
+        this.thresholdFactor = 0.5;
+        this.refractoryS = 0.3;
+        this.windowS = 4.0;
+      }
+
+      detect(times, values) {
+        if (times.length < 20) return { t: state.rPeaksT, v: state.rPeaksV };
+
+        const tEnd = times[times.length - 1];
+        let startIdx = 0;
+        while (startIdx < times.length && times[startIdx] < tEnd - this.windowS) startIdx++;
+
+        const t = times.slice(startIdx);
+        const v = values.slice(startIdx);
+        if (v.length < 10) return { t: state.rPeaksT, v: state.rPeaksV };
+
+        let vMin = Infinity, vMax = -Infinity, sum = 0;
+        for (const x of v) {
+          if (x < vMin) vMin = x;
+          if (x > vMax) vMax = x;
+          sum += x;
+        }
+        const vRange = vMax - vMin;
+        if (vRange < 10) return { t: state.rPeaksT, v: state.rPeaksV };
+
+        const vMean = sum / v.length;
+        const threshold = vMean + vRange * this.thresholdFactor;
+        const dtAvg = Math.max(1e-6, (t[t.length - 1] - t[0]) / Math.max(1, t.length - 1));
+        const minDist = Math.max(1, Math.round(this.refractoryS / dtAvg));
+
+        const peaksIdx = [];
+        let lastAccepted = -minDist;
+        for (let i = 1; i < v.length - 1; i++) {
+          if (v[i] > threshold && v[i] >= v[i - 1] && v[i] > v[i + 1]) {
+            if (i - lastAccepted >= minDist) {
+              peaksIdx.push(i);
+              lastAccepted = i;
+            } else if (peaksIdx.length > 0 && v[i] > v[peaksIdx[peaksIdx.length - 1]]) {
+              peaksIdx[peaksIdx.length - 1] = i;
+              lastAccepted = i;
+            }
+          }
+        }
+
+        state.rPeaksT = peaksIdx.map(i => t[i]);
+        state.rPeaksV = peaksIdx.map(i => v[i]);
+        return { t: state.rPeaksT, v: state.rPeaksV };
+      }
+    }
+
+    class PulseFootDetector {
+      constructor() {
+        this.slopeThresh = 0.2;
+        this.peakLoS = 0.10;
+        this.peakHiS = 0.90;
+        this.backS = 0.50;
+      }
+
+      gradient(t, v) {
+        const dy = new Array(v.length).fill(0);
+        if (v.length < 2) return dy;
+        dy[0] = (v[1] - v[0]) / Math.max(1e-9, t[1] - t[0]);
+        for (let i = 1; i < v.length - 1; i++) {
+          dy[i] = (v[i + 1] - v[i - 1]) / Math.max(1e-9, t[i + 1] - t[i - 1]);
+        }
+        const n = v.length - 1;
+        dy[n] = (v[n] - v[n - 1]) / Math.max(1e-9, t[n] - t[n - 1]);
+        return dy;
+      }
+
+      detect(t, v, rPeakTimes) {
+        if (t.length < 20 || !rPeakTimes.length) return { t: state.feetT, v: state.feetV };
+
+        const dy = this.gradient(t, v);
+        const newFeetT = [];
+        const newFeetV = [];
+
+        for (const rt of rPeakTimes) {
+          const idx = [];
+          for (let i = 0; i < t.length; i++) {
+            if (t[i] >= rt + this.peakLoS && t[i] <= rt + this.peakHiS) idx.push(i);
+          }
+          if (idx.length < 5) continue;
+
+          let p = idx[0];
+          for (const i of idx) if (v[i] > v[p]) p = i;
+          const pt = t[p];
+
+          const idxb = [];
+          const tLo = Math.max(rt, pt - this.backS);
+          for (let i = 0; i < t.length; i++) {
+            if (t[i] >= tLo && t[i] < pt) idxb.push(i);
+          }
+          if (idxb.length < 5) continue;
+
+          let imax = idxb[0];
+          let maxSlope = -Infinity;
+          for (const i of idxb) {
+            if (dy[i] > maxSlope) {
+              maxSlope = dy[i];
+              imax = i;
+            }
+          }
+          if (!(maxSlope > 0)) continue;
+
+          const thr = this.slopeThresh * maxSlope;
+          let f = null;
+          for (const k of idxb) {
+            if (t[k] >= t[imax]) break;
+            if (dy[k] >= thr) {
+              f = k;
+              break;
+            }
+          }
+          if (f === null) continue;
+
+          newFeetT.push(t[f]);
+          newFeetV.push(v[f]);
+        }
+
+        state.feetT = newFeetT;
+        state.feetV = newFeetV;
+        return { t: state.feetT, v: state.feetV };
+      }
+    }
+
+    class PTTCalculator {
+      constructor() {
+        this.minPttMs = 50;
+        this.maxPttMs = 500;
+        this.offsetMs = 55;
+      }
+
+      compute(rPeakTimes, footTimes) {
+        if (!rPeakTimes.length || !footTimes.length) return { t: state.patTimes, v: state.patValues };
+
+        const newT = [];
+        const newV = [];
+        for (const ft of footTimes) {
+          let prev = null;
+          for (let i = 0; i < rPeakTimes.length; i++) {
+            if (rPeakTimes[i] < ft) prev = rPeakTimes[i];
+            else break;
+          }
+          if (prev === null) continue;
+          const pttMs = (ft - prev) * 1000 + this.offsetMs;
+          if (pttMs >= this.minPttMs && pttMs <= this.maxPttMs) {
+            newT.push(ft);
+            newV.push(pttMs);
+          }
+        }
+        state.patTimes = newT;
+        state.patValues = newV;
+        return { t: state.patTimes, v: state.patValues };
+      }
+    }
+
+    const rpeak = new RPeakDetector();
+    const foot = new PulseFootDetector();
+    const ptt = new PTTCalculator();
+
+    function setStatus(text, kind = 'warn') {
+      els.status.textContent = text;
+      els.status.className = `status ${kind}`;
+    }
+
+    function setConnectedUI(connected, name = '—') {
+      state.isConnected = connected;
+      els.connectionValue.textContent = connected ? 'Connected' : 'Disconnected';
+      els.deviceValue.textContent = name || '—';
+      els.connectBtn.disabled = connected;
+      els.disconnectBtn.disabled = !connected;
+      refreshReconnectButton();
+    }
+
+    function appendLimited(xArr, yArr, x, y, maxLen = state.maxBuffer) {
+      xArr.push(x);
+      yArr.push(y);
+      if (xArr.length > maxLen) {
+        xArr.splice(0, xArr.length - maxLen);
+        yArr.splice(0, yArr.length - maxLen);
+      }
+    }
+
+    function concatUint8(a, b) {
+      const out = new Uint8Array(a.length + b.length);
+      out.set(a, 0);
+      out.set(b, a.length);
+      return out;
+    }
+
+    function readTriboFrame(frame) {
+      const dv = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+      const t0 = dv.getFloat32(0, true);
+      for (let i = 0; i < 10; i++) {
+        const value = dv.getFloat32(4 + i * 4, true);
+        const t = t0 + i * 0.008;
+        appendLimited(state.t_x, state.t_y, t, value);
+        state.save_t_x.push(t);
+        state.save_t_y.push(value);
+      }
+    }
+
+    function readEcgFrame(frame) {
+      const dv = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+      const t0 = dv.getFloat32(0, true);
+      for (let i = 0; i < 10; i++) {
+        let value = dv.getInt32(4 + i * 4, true);
+        if (els.invertEcg.checked) value = -value;
+        const t = t0 + i * (1 / 128);
+        appendLimited(state.e_x, state.e_y, t, value);
+        state.save_e_x.push(t);
+        state.save_e_y.push(value);
+      }
+    }
+
+    function onTriboNotification(event) {
+      const incoming = new Uint8Array(event.target.value.buffer.slice(0));
+      state.tRxBuf = concatUint8(state.tRxBuf, incoming);
+      while (state.tRxBuf.length >= 44) {
+        const frame = state.tRxBuf.slice(0, 44);
+        state.tRxBuf = state.tRxBuf.slice(44);
+        readTriboFrame(frame);
+      }
+    }
+
+    function onEcgNotification(event) {
+      const incoming = new Uint8Array(event.target.value.buffer.slice(0));
+      state.eRxBuf = concatUint8(state.eRxBuf, incoming);
+      while (state.eRxBuf.length >= 44) {
+        const frame = state.eRxBuf.slice(0, 44);
+        state.eRxBuf = state.eRxBuf.slice(44);
+        readEcgFrame(frame);
+      }
+    }
+
+    async function connectToDevice(device) {
+      if (!device) throw new Error('No BLE device selected.');
+
+      if (!isAllowedDeviceName(device.name)) {
+        throw new Error(`Device "${device.name || 'Unnamed'}" is not allowed. Use a name starting with feather or anna.`);
+      }
+
+      const serviceUuid = els.serviceUuid.value.trim();
+      const triboUuid = els.triboUuid.value.trim();
+      const ecgUuid = els.ecgUuid.value.trim();
+
+      if (state.device && state.device !== device) {
+        try {
+          state.device.removeEventListener('gattserverdisconnected', handleDisconnected);
+        } catch {}
+      }
+
+      state.device = device;
+      state.device.removeEventListener('gattserverdisconnected', handleDisconnected);
+      state.device.addEventListener('gattserverdisconnected', handleDisconnected);
+
+      setStatus(`Connecting to ${device.name || 'BLE device'}...`, 'warn');
+
+      state.server = await device.gatt.connect();
+      const service = await state.server.getPrimaryService(serviceUuid);
+
+      state.triboChar = await service.getCharacteristic(triboUuid);
+      state.triboChar.removeEventListener('characteristicvaluechanged', onTriboNotification);
+      state.triboChar.addEventListener('characteristicvaluechanged', onTriboNotification);
+      await state.triboChar.startNotifications();
+
+      try {
+        state.ecgChar = await service.getCharacteristic(ecgUuid);
+        state.ecgChar.removeEventListener('characteristicvaluechanged', onEcgNotification);
+        state.ecgChar.addEventListener('characteristicvaluechanged', onEcgNotification);
+        await state.ecgChar.startNotifications();
+      } catch (err) {
+        console.warn('ECG characteristic unavailable:', err);
+        state.ecgChar = null;
+      }
+
+      saveLastDeviceName(device.name || '');
+      setConnectedUI(true, device.name || 'Unnamed BLE device');
+      setStatus('Connected.', 'ok');
+    }
+
+    async function connectBle() {
+      if (!navigator.bluetooth) {
+        setStatus('This browser does not expose Web Bluetooth.', 'err');
+        return;
+      }
+
+      try {
+        const serviceUuid = els.serviceUuid.value.trim();
+
+        setStatus('Opening BLE device chooser...', 'warn');
+        const device = await navigator.bluetooth.requestDevice(
+          getBleRequestOptions(serviceUuid)
+        );
+
+        await connectToDevice(device);
+      } catch (err) {
+        console.error(err);
+        setConnectedUI(false);
+        setStatus(`Connection failed: ${err.message || err}`, 'err');
+      }
+    }
+
+    async function reconnectLastDevice() {
+      const lastName = getLastDeviceName();
+
+      if (!lastName) {
+        setStatus('No previously connected device has been saved yet.', 'warn');
+        return;
+      }
+
+      try {
+        let device = null;
+
+        if (state.device && state.device.name === lastName) {
+          device = state.device;
+        } else if (navigator.bluetooth.getDevices) {
+          setStatus(`Looking for saved device "${lastName}"...`, 'warn');
+          const devices = await navigator.bluetooth.getDevices();
+          device = devices.find(d => d.name === lastName);
+        } else {
+          setStatus('This browser cannot manually re-open previously granted BLE devices. Use Connect BLE.', 'warn');
+          return;
+        }
+
+        if (!device) {
+          setStatus(`Saved device "${lastName}" not found. Use Connect BLE and select it again once.`, 'warn');
+          return;
+        }
+
+        await connectToDevice(device);
+      } catch (err) {
+        console.error(err);
+        setConnectedUI(false);
+        setStatus(`Reconnect failed: ${err.message || err}`, 'err');
+      }
+    }
+
+    async function disconnectBle() {
+      try {
+        if (state.triboChar) {
+          try { await state.triboChar.stopNotifications(); } catch {}
+          state.triboChar.removeEventListener('characteristicvaluechanged', onTriboNotification);
+        }
+        if (state.ecgChar) {
+          try { await state.ecgChar.stopNotifications(); } catch {}
+          state.ecgChar.removeEventListener('characteristicvaluechanged', onEcgNotification);
+        }
+        if (state.device?.gatt?.connected) {
+          state.device.gatt.disconnect();
+        }
+      } finally {
+        handleDisconnected();
+      }
+    }
+
+    function handleDisconnected() {
+      setConnectedUI(false);
+      setStatus('Disconnected.', 'warn');
+      state.server = null;
+      state.triboChar = null;
+      state.ecgChar = null;
+    }
+
+    function clearData() {
+      state.tRxBuf = new Uint8Array(0);
+      state.eRxBuf = new Uint8Array(0);
+      for (const key of ['t_x','t_y','e_x','e_y','save_t_x','save_t_y','save_e_x','save_e_y','rPeaksT','rPeaksV','feetT','feetV','patTimes','patValues']) {
+        state[key] = [];
+      }
+      els.patValue.textContent = '-- ms';
+      els.rateValue.textContent = 'T:0 E:0 sps';
+      setStatus(state.isConnected ? 'Connected. Buffers cleared.' : 'Ready. Buffers cleared.', state.isConnected ? 'ok' : 'warn');
+    }
+
+    function exportCsv() {
+      if (!state.save_t_x.length && !state.save_e_x.length) {
+        setStatus('No data to export.', 'warn');
+        return;
+      }
+
+      const timeSet = new Set();
+      const td = new Map();
+      const ed = new Map();
+
+      for (let i = 0; i < state.save_t_x.length; i++) {
+        const tr = state.save_t_x[i].toFixed(6);
+        timeSet.add(tr);
+        td.set(tr, state.save_t_y[i]);
+      }
+      for (let i = 0; i < state.save_e_x.length; i++) {
+        const tr = state.save_e_x[i].toFixed(6);
+        timeSet.add(tr);
+        ed.set(tr, state.save_e_y[i]);
+      }
+
+      const rpSet = new Set(state.rPeaksT.map(t => t.toFixed(4)));
+      const ftSet = new Set(state.feetT.map(t => t.toFixed(4)));
+      const ptMap = new Map(state.patTimes.map((t, i) => [t.toFixed(4), state.patValues[i]]));
+      const lines = ['Time,Tribo_V,ECG_Raw,R_Peak,Pulse_Foot,PAT_ms'];
+
+      Array.from(timeSet).sort((a, b) => parseFloat(a) - parseFloat(b)).forEach(t => {
+        const rp = rpSet.has(Number(t).toFixed(4)) ? '1' : '';
+        const pf = ftSet.has(Number(t).toFixed(4)) ? '1' : '';
+        const pt = ptMap.has(Number(t).toFixed(4)) ? ptMap.get(Number(t).toFixed(4)) : '';
+        lines.push(`${t},${td.get(t) ?? ''},${ed.get(t) ?? ''},${rp},${pf},${pt}`);
+      });
+
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const ts = new Date().toISOString().replace(/[:.]/g, '-');
+      a.href = url;
+      a.download = `ble_ptt_export_${ts}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setStatus('CSV exported.', 'ok');
+    }
+
+    function clamp(v, lo, hi) {
+      return Math.max(lo, Math.min(hi, v));
+    }
+
+    function filterWindow(times, values, xMin) {
+      let start = 0;
+      while (start < times.length && times[start] < xMin) start++;
+      return {
+        t: times.slice(start),
+        v: values.slice(start)
+      };
+    }
+
+    function getRange(values, fallbackLo, fallbackHi, padFrac, minPad) {
+      if (!values.length) return [fallbackLo, fallbackHi];
+      let lo = Infinity, hi = -Infinity;
+      for (const x of values) {
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+      }
+      const pad = Math.max((hi - lo) * padFrac, minPad);
+      return [lo - pad, hi + pad];
+    }
+
+    function setupCanvas(canvas) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const cssW = rect.width || 600;
+      const cssH = rect.height || 220;
+      const needResize = canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr);
+      if (needResize) {
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w: cssW, h: cssH };
+    }
+
+    function drawAxes(ctx, w, h, xMin, xMax, yMin, yMax, yLabel) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = COLORS.bg;
+      ctx.fillRect(0, 0, w, h);
+
+      const left = 48, right = 12, top = 10, bottom = 24;
+      const pw = w - left - right;
+      const ph = h - top - bottom;
+
+      ctx.strokeStyle = COLORS.grid;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i <= 4; i++) {
+        const y = top + (ph * i) / 4;
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + pw, y);
+      }
+      for (let i = 0; i <= 5; i++) {
+        const x = left + (pw * i) / 5;
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, top + ph);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = COLORS.axis;
+      ctx.beginPath();
+      ctx.moveTo(left, top);
+      ctx.lineTo(left, top + ph);
+      ctx.lineTo(left + pw, top + ph);
+      ctx.stroke();
+
+      ctx.fillStyle = COLORS.axis;
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillText(yMax.toFixed(0), 6, top + 10);
+      ctx.fillText(yMin.toFixed(0), 6, top + ph);
+      ctx.fillText(yLabel, 6, 16);
+      ctx.fillText(xMin.toFixed(1), left, h - 6);
+      ctx.fillText(xMax.toFixed(1), left + pw - 24, h - 6);
+
+      return {
+        left, right, top, bottom, pw, ph,
+        xMap: x => left + ((x - xMin) / Math.max(1e-9, xMax - xMin)) * pw,
+        yMap: y => top + (1 - (y - yMin) / Math.max(1e-9, yMax - yMin)) * ph,
+      };
+    }
+
+    function drawLineSeries(ctx, t, v, map, color, lineWidth = 1.5) {
+      if (t.length < 2) return;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.moveTo(map.xMap(t[0]), map.yMap(v[0]));
+      for (let i = 1; i < t.length; i++) {
+        ctx.lineTo(map.xMap(t[i]), map.yMap(v[i]));
+      }
+      ctx.stroke();
+    }
+
+    function drawMarkers(ctx, t, v, map, color, radius = 4) {
+      ctx.fillStyle = color;
+      for (let i = 0; i < t.length; i++) {
+        const x = map.xMap(t[i]);
+        const y = map.yMap(v[i]);
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function updateRates() {
+      const now = performance.now();
+      if (now - state.lastRateTs >= 1000) {
+        const tc = state.save_t_x.length;
+        const ec = state.save_e_x.length;
+        const tr = tc - state.tCountLast;
+        const er = ec - state.eCountLast;
+        els.rateValue.textContent = `T:${tr} E:${er} sps`;
+        state.tCountLast = tc;
+        state.eCountLast = ec;
+        state.lastRateTs = now;
+      }
+    }
+
+    function syncParams() {
+      els.rpThreshVal.textContent = Number(els.rpThresh.value).toFixed(2);
+      els.rpRefractVal.textContent = Number(els.rpRefract.value).toFixed(2);
+      els.ftSlopeThreshVal.textContent = Number(els.ftSlopeThresh.value).toFixed(2);
+      els.ftPeakHiVal.textContent = Number(els.ftPeakHi.value).toFixed(2);
+      els.pttOffsetVal.textContent = String(els.pttOffset.value);
+
+      rpeak.thresholdFactor = Number(els.rpThresh.value);
+      rpeak.refractoryS = Number(els.rpRefract.value);
+      foot.slopeThresh = Number(els.ftSlopeThresh.value);
+      foot.peakHiS = Number(els.ftPeakHi.value);
+      ptt.minPttMs = Number(els.pttMin.value);
+      ptt.maxPttMs = Number(els.pttMax.value);
+      ptt.offsetMs = Number(els.pttOffset.value);
+    }
+
+    function drawTriboPlot(xMin, xMax) {
+      const { ctx, w, h } = setupCanvas(els.triboCanvas);
+      const win = filterWindow(state.t_x, state.t_y, xMin);
+      const feet = { t: [], v: [] };
+      for (let i = 0; i < state.feetT.length; i++) {
+        if (state.feetT[i] >= xMin && state.feetT[i] <= xMax) {
+          feet.t.push(state.feetT[i]);
+          feet.v.push(state.feetV[i]);
+        }
+      }
+      const [yMin, yMax] = getRange(win.v, -1, 1, 0.2, 0.005);
+      const map = drawAxes(ctx, w, h, xMin, xMax, yMin, yMax, 'V');
+      drawLineSeries(ctx, win.t, win.v, map, COLORS.tribo, 1.3);
+      drawMarkers(ctx, feet.t, feet.v, map, COLORS.foot, 3.5);
+    }
+
+    function drawEcgPlot(xMin, xMax) {
+      const { ctx, w, h } = setupCanvas(els.ecgCanvas);
+      const win = filterWindow(state.e_x, state.e_y, xMin);
+      const peaks = { t: [], v: [] };
+      for (let i = 0; i < state.rPeaksT.length; i++) {
+        if (state.rPeaksT[i] >= xMin && state.rPeaksT[i] <= xMax) {
+          peaks.t.push(state.rPeaksT[i]);
+          peaks.v.push(state.rPeaksV[i]);
+        }
+      }
+      const [yMin, yMax] = getRange(win.v, -200, 200, 0.15, 10);
+      const map = drawAxes(ctx, w, h, xMin, xMax, yMin, yMax, 'ADC');
+      drawLineSeries(ctx, win.t, win.v, map, COLORS.ecg, 1.3);
+      drawMarkers(ctx, peaks.t, peaks.v, map, COLORS.rpeak, 3.5);
+    }
+
+    function drawPatPlot(xMin, xMax) {
+      const { ctx, w, h } = setupCanvas(els.patCanvas);
+      const win = filterWindow(state.patTimes, state.patValues, xMin);
+      const [yMin, yMax] = win.v.length
+        ? [Math.max(0, Math.min(...win.v) - 30), Math.max(...win.v) + 30]
+        : [50, 400];
+      const map = drawAxes(ctx, w, h, xMin, xMax, yMin, yMax, 'ms');
+      drawLineSeries(ctx, win.t, win.v, map, COLORS.pat, 1.8);
+      drawMarkers(ctx, win.t, win.v, map, COLORS.pat, 3.5);
+    }
+
+    function animate() {
+      syncParams();
+      updateRates();
+
+      if (state.e_x.length > 50) rpeak.detect(state.e_x, state.e_y);
+      if (state.t_x.length > 50 && state.rPeaksT.length) foot.detect(state.t_x, state.t_y, state.rPeaksT);
+      if (state.rPeaksT.length && state.feetT.length) ptt.compute(state.rPeaksT, state.feetT);
+
+      if (state.patValues.length) {
+        const latest = state.patValues[state.patValues.length - 1];
+        const lastN = state.patValues.slice(-10);
+        const avg = lastN.reduce((a, b) => a + b, 0) / lastN.length;
+        els.patValue.textContent = `${latest.toFixed(0)} ms (avg: ${avg.toFixed(0)})`;
+      }
+
+      const allLast = [
+        state.t_x.length ? state.t_x[state.t_x.length - 1] : 0,
+        state.e_x.length ? state.e_x[state.e_x.length - 1] : 0,
+        state.patTimes.length ? state.patTimes[state.patTimes.length - 1] : 0,
+      ];
+      const xMax = Math.max(...allLast, 1);
+      const windowSec = clamp(Number(els.windowSec.value) || 5, 1, 60);
+      const xMin = Math.max(0, xMax - windowSec);
+
+      drawTriboPlot(xMin, xMax + 0.3);
+      drawEcgPlot(xMin, xMax + 0.3);
+      drawPatPlot(xMin, xMax + 0.3);
+
+      state.animationHandle = requestAnimationFrame(animate);
+    }
+
+    function init() {
+      ['rpThresh','rpRefract','ftSlopeThresh','ftPeakHi','pttOffset'].forEach(id => {
+        document.getElementById(id).addEventListener('input', syncParams);
+      });
+      els.connectBtn.addEventListener('click', connectBle);
+      els.reconnectBtn.addEventListener('click', reconnectLastDevice);
+      els.disconnectBtn.addEventListener('click', disconnectBle);
+      els.clearBtn.addEventListener('click', clearData);
+      els.exportBtn.addEventListener('click', exportCsv);
+      window.addEventListener('resize', () => {
+        drawTriboPlot(0, Math.max(1, Number(els.windowSec.value) || 5));
+        drawEcgPlot(0, Math.max(1, Number(els.windowSec.value) || 5));
+        drawPatPlot(0, Math.max(1, Number(els.windowSec.value) || 5));
+      });
+      syncParams();
+      setConnectedUI(false);
+      refreshReconnectButton();
+      animate();
+    }
+
+    init();
+  </script>
+</body>
+</html>
